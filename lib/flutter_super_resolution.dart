@@ -1,5 +1,3 @@
-library flutter_super_resolution;
-
 import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
@@ -90,12 +88,12 @@ class FlutterUpscaler {
       int scale,
       ProgressCallback? onProgress,
       ) async {
-    const int TOTAL_STEPS = 4;
+    const int totalSteps = 4;
     int currentStep = 0;
 
     void updateProgress(String stage) {
       currentStep++;
-      final progress = currentStep / TOTAL_STEPS;
+      final progress = currentStep / totalSteps;
       onProgress?.call(
         progress,
         'Processing full image: $stage (${(progress * 100).toStringAsFixed(1)}%)',
@@ -144,13 +142,13 @@ class FlutterUpscaler {
     int processedTiles = 0;
 
     // Calculate total steps for progress tracking
-    const int STEPS_PER_TILE = 4; // Extract, prepare, process, draw
-    final totalSteps = totalTiles * STEPS_PER_TILE;
+    const int stepsPerTile = 4; // Extract, prepare, process, draw
+    final stepsCount = totalTiles * stepsPerTile;
     int currentStep = 0;
 
     void updateProgress(String stage) {
       currentStep++;
-      final progress = currentStep / totalSteps;
+      final progress = currentStep / stepsCount;
       onProgress?.call(
         progress,
         'Tile ${processedTiles + 1}/$totalTiles: $stage (${(progress * 100).toStringAsFixed(1)}%)',
@@ -244,10 +242,18 @@ class FlutterUpscaler {
     final rgbaList = bytes.buffer.asUint8List();
     final inputData = Float32List(3 * width * height);
 
-    for (int i = 0; i < width * height; i++) {
-      for (int c = 0; c < 3; c++) {
-        inputData[c * width * height + i] = rgbaList[i * 4 + c] / 255.0;
-      }
+    // Pre-calculate division for faster performance
+    final inv255 = 1.0 / 255.0;
+    final numPixels = width * height;
+    final rOffset = 0 * numPixels;
+    final gOffset = 1 * numPixels;
+    final bOffset = 2 * numPixels;
+
+    for (int i = 0; i < numPixels; i++) {
+      final pixelIndex = i * 4;
+      inputData[rOffset + i] = rgbaList[pixelIndex] * inv255;
+      inputData[gOffset + i] = rgbaList[pixelIndex + 1] * inv255;
+      inputData[bOffset + i] = rgbaList[pixelIndex + 2] * inv255;
     }
 
     return OrtValueTensor.createTensorWithDataList(
@@ -260,7 +266,14 @@ class FlutterUpscaler {
     final runOptions = OrtRunOptions();
     try {
       final outputs = await _session!.runAsync(runOptions, {'input': inputTensor});
-      return outputs?[0]?.value as List;
+      if (outputs == null || outputs.isEmpty || outputs[0] == null) {
+        return [];
+      }
+      final result = outputs[0]!.value as List<dynamic>;
+      for (final output in outputs) {
+        output?.release();
+      }
+      return result;
     } finally {
       runOptions.release();
     }
@@ -274,11 +287,20 @@ class FlutterUpscaler {
     final pixels = Uint8List(finalWidth * finalHeight * 4);
     int index = 0;
 
+    // Explicit casting to strongly typed lists to avoid expensive dynamic resolution in the inner loops
+    final batchOutput = outputs[0] as List;
+    final rChannel = batchOutput[0] as List;
+    final gChannel = batchOutput[1] as List;
+    final bChannel = batchOutput[2] as List;
+
     for (int y = 0; y < finalHeight; y++) {
+      final rRow = rChannel[y] as List;
+      final gRow = gChannel[y] as List;
+      final bRow = bChannel[y] as List;
       for (int x = 0; x < finalWidth; x++) {
-        pixels[index++] = (outputs[0][0][y][x] * 255).clamp(0, 255).toInt();
-        pixels[index++] = (outputs[0][1][y][x] * 255).clamp(0, 255).toInt();
-        pixels[index++] = (outputs[0][2][y][x] * 255).clamp(0, 255).toInt();
+        pixels[index++] = ((rRow[x] as double) * 255).clamp(0, 255).toInt();
+        pixels[index++] = ((gRow[x] as double) * 255).clamp(0, 255).toInt();
+        pixels[index++] = ((bRow[x] as double) * 255).clamp(0, 255).toInt();
         pixels[index++] = 255;
       }
     }
