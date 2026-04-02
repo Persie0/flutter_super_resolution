@@ -35,9 +35,10 @@ class FlutterUpscaler {
       final rawAssetFile = await rootBundle.load(modelPath);
       final bytes = rawAssetFile.buffer.asUint8List();
       _session = OrtSession.fromBuffer(bytes, sessionOptions);
-      sessionOptions.release();
     } catch (e) {
       throw Exception('Failed to initialize ONNX Runtime from assets: $e');
+    } finally {
+      sessionOptions.release();
     }
   }
 
@@ -55,9 +56,10 @@ class FlutterUpscaler {
       final file = File(filePath);
       final bytes = await file.readAsBytes();
       _session = OrtSession.fromBuffer(bytes, sessionOptions);
-      sessionOptions.release();
     } catch (e) {
       throw Exception('Failed to initialize ONNX Runtime from file: $e');
+    } finally {
+      sessionOptions.release();
     }
   }
 
@@ -110,8 +112,12 @@ class FlutterUpscaler {
 
     // Step 2: Run inference
     updateProgress('Running neural network');
-    final outputs = await _runInference(inputTensor);
-    inputTensor.release();
+    List<dynamic> outputs;
+    try {
+      outputs = await _runInference(inputTensor);
+    } finally {
+      inputTensor.release();
+    }
 
     // Step 3: Process output
     updateProgress('Processing output');
@@ -183,8 +189,12 @@ class FlutterUpscaler {
 
         // Step 3: Process tile
         updateProgress('Processing');
-        final outputs = await _runInference(inputTensor);
-        inputTensor.release();
+        List<dynamic> outputs;
+        try {
+          outputs = await _runInference(inputTensor);
+        } finally {
+          inputTensor.release();
+        }
 
         final processedTile = await _tensorToImage(
           outputs,
@@ -266,14 +276,19 @@ class FlutterUpscaler {
     final runOptions = OrtRunOptions();
     try {
       final outputs = await _session!.runAsync(runOptions, {'input': inputTensor});
-      if (outputs == null || outputs.isEmpty || outputs[0] == null) {
-        return [];
+      try {
+        if (outputs == null || outputs.isEmpty || outputs[0] == null) {
+          throw StateError('Model inference returned no valid outputs.');
+        }
+        final result = outputs[0]!.value as List<dynamic>;
+        return result;
+      } finally {
+        if (outputs != null) {
+          for (final output in outputs) {
+            output?.release();
+          }
+        }
       }
-      final result = outputs[0]!.value as List<dynamic>;
-      for (final output in outputs) {
-        output?.release();
-      }
-      return result;
     } finally {
       runOptions.release();
     }

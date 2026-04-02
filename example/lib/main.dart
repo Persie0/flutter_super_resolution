@@ -72,13 +72,13 @@ class SuperResolutionDemoAppState extends State<SuperResolutionDemoApp> {
         _upscaledImage = upscaledImage;
         _isProcessing = false;
       });
-
-      upscaler.dispose();
     } catch (e) {
       setState(() {
         _isProcessing = false;
       });
       debugPrint('Upscaling failed: $e');
+    } finally {
+      upscaler.dispose();
     }
   }
 
