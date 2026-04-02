@@ -8,11 +8,13 @@ void main() {
 }
 
 class SuperResolutionDemoApp extends StatefulWidget {
+  const SuperResolutionDemoApp({super.key});
+
   @override
-  _SuperResolutionDemoAppState createState() => _SuperResolutionDemoAppState();
+  State<SuperResolutionDemoApp> createState() => SuperResolutionDemoAppState();
 }
 
-class _SuperResolutionDemoAppState extends State<SuperResolutionDemoApp> {
+class SuperResolutionDemoAppState extends State<SuperResolutionDemoApp> {
   ui.Image? _originalImage;
   ui.Image? _upscaledImage;
   double _progress = 0.0;
@@ -57,7 +59,7 @@ class _SuperResolutionDemoAppState extends State<SuperResolutionDemoApp> {
       // Upscale image with progress tracking
       final upscaledImage = await upscaler.upscaleImage(
         _originalImage!,
-        scale: 2,
+        2,
         onProgress: (progress, message) {
           setState(() {
             _progress = progress;
@@ -76,7 +78,7 @@ class _SuperResolutionDemoAppState extends State<SuperResolutionDemoApp> {
       setState(() {
         _isProcessing = false;
       });
-      print('Upscaling failed: $e');
+      debugPrint('Upscaling failed: $e');
     }
   }
 
@@ -97,14 +99,14 @@ class _SuperResolutionDemoAppState extends State<SuperResolutionDemoApp> {
                   Column(
                     children: [
                       Text('Original Image'),
-                      Image(image: ui.ImageForRenderObject(image: _originalImage!)),
+                      RawImage(image: _originalImage!),
                     ],
                   ),
                   if (_upscaledImage != null)
                     Column(
                       children: [
                         Text('Upscaled Image'),
-                        Image(image: ui.ImageForRenderObject(image: _upscaledImage!)),
+                        RawImage(image: _upscaledImage!),
                       ],
                     ),
                 ],
