@@ -258,11 +258,15 @@ class FlutterUpscaler {
 
   Future<List<dynamic>> _runInference(OrtValueTensor inputTensor) async {
     final runOptions = OrtRunOptions();
+    List<OrtValue?>? outputs;
     try {
-      final outputs = await _session!.runAsync(runOptions, {'input': inputTensor});
+      outputs = await _session!.runAsync(runOptions, {'input': inputTensor});
       return outputs?[0]?.value as List;
     } finally {
       runOptions.release();
+      outputs?.forEach((element) {
+        element?.release();
+      });
     }
   }
 
