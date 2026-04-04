@@ -46,6 +46,7 @@ class FlutterUpscaler {
   Future<void> initializeModelFromFile(String filePath) async {
     final sessionOptions = OrtSessionOptions();
     try {
+      await sessionOptions.appendDefaultProviders();
       OrtEnv.instance.init();
 
       // Optimize for mobile devices
